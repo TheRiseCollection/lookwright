@@ -1,4 +1,4 @@
-<img src="assets/social-preview.png" alt="lookwright: your AI agent says it didn't touch the CSS. lookwright checks.">
+<img src="https://raw.githubusercontent.com/TheRiseCollection/lookwright/main/assets/social-preview.png" alt="lookwright: catch your AI agent changing how your site looks">
 
 # lookwright
 
