@@ -1,7 +1,7 @@
 {
   "name": "lookwright",
   "version": "0.1.0",
-  "description": "Catch your AI agent changing how your site looks. Locks the look, prints every change, and only a person can approve it. Built on Playwright.",
+  "description": "Catch your AI agent changing how your site looks.",
   "license": "MIT",
   "author": "Joshua Paulsen",
   "repository": {
