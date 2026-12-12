@@ -1,0 +1,40 @@
+{
+  "name": "lookwright",
+  "version": "0.1.0",
+  "description": "Lock your site's look so AI agents can't change it without a person's OK. Built on Playwright.",
+  "license": "MIT",
+  "author": "Joshua Paulsen",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TheRiseCollection/lookwright.git"
+  },
+  "homepage": "https://github.com/TheRiseCollection/lookwright#readme",
+  "bugs": {
+    "url": "https://github.com/TheRiseCollection/lookwright/issues"
+  },
+  "type": "module",
+  "bin": {
+    "lookwright": "src/cli.js"
+  },
+  "files": [
+    "src"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
+    "prepublishOnly": "npm test"
+  },
+  "keywords": [
+    "playwright",
+    "visual-regression",
+    "css",
+    "ai-agents",
+    "guardrails",
+    "ci"
+  ],
+  "dependencies": {
+    "playwright": "^1.65.2"
+  }
+}

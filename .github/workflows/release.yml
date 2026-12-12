@@ -1,0 +1,38 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # move the major tag
+      id-token: write # npm trusted publishing (OIDC), no token is stored
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24 # ships npm 11, which trusted publishing needs
+          registry-url: https://registry.npmjs.org
+      - name: Tag matches package.json
+        run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+      - name: Publish
+        run: |
+          # The first version is published by hand, so skip it when npm already has it.
+          version=$(node -p 'require("./package.json").version')
+          if [ "$(npm view "lookwright@$version" version 2>/dev/null)" = "$version" ]; then
+            echo "lookwright@$version is already on npm, skipping publish"
+          else
+            npm publish --provenance --access public
+          fi
+      - name: Move the major tag
+        if: ${{ !contains(github.ref_name, '-') }}
+        run: |
+          major="${GITHUB_REF_NAME%%.*}"
+          git tag -f "$major"
+          git push -f origin "refs/tags/$major"
