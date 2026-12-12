@@ -64,12 +64,31 @@ test('a padding change fails and says exactly what changed', async () => {
   site.css = site.css.replace('10px 16px', '12px 20px');
 });
 
-test('a new kind of element shows up as added', async () => {
+test('a new kind of element is reported, and fails only with --strict', async () => {
   site.extra = '<div class="promo">50% off</div>';
   const c = await run('check');
+  const strict = await run('check', '--strict');
   site.extra = '';
-  assert.equal(c.status, 1);
-  assert.match(c.stdout, /added\s+\/ @ desktop\s+div\.promo/);
+  assert.equal(c.status, 0, c.stdout);
+  assert.match(c.stdout, /new\s+\/ @ desktop\s+div\.promo/);
+  assert.equal(strict.status, 1);
+});
+
+test('--serve checks a built folder by path', async () => {
+  const build = mkdtempSync(join(tmpdir(), 'lookwright-build-'));
+  writeFileSync(join(build, 'index.html'), html());
+  const sub = mkdtempSync(join(tmpdir(), 'lookwright-serve-'));
+  const go = (...a) => new Promise((resolve) => {
+    const p = spawn(process.execPath, [CLI, ...a], { cwd: sub });
+    let stdout = ''; p.stdout.on('data', (d) => (stdout += d)); p.stderr.on('data', (d) => (stdout += d));
+    p.on('close', (status) => resolve({ status, stdout }));
+  });
+  assert.equal((await go('record', '--serve', build, '/')).status, 0);
+  assert.equal((await go('check', '--serve', build)).status, 0);
+  writeFileSync(join(build, 'index.html'), html().replace('12px 20px', '14px 20px'));
+  const bad = await go('check', '--serve', build);
+  assert.equal(bad.status, 1, bad.stdout);
+  assert.match(bad.stdout, /padding-top: 12px -> 14px/);
 });
 
 test('prove passes on a live page and fails on a missing one or missing text', async () => {
@@ -105,8 +124,10 @@ test('gate fails a baseline change without Approved-look: and passes one with it
   assert.match(r.stdout, /sneaky/);
 });
 
-test('diff reports changed, added, removed and missing pages', () => {
-  const a = { '/ @ phone': { p: { color: 'red' }, h1: {} }, '/x @ phone': {} };
-  const b = { '/ @ phone': { p: { color: 'blue' }, nav: {} } };
-  assert.deepEqual(diff(a, b).map((c) => c.kind).sort(), ['added', 'changed', 'missing page', 'removed']);
+test('diff: new values fail, gone kinds and value sets do not', () => {
+  const a = { '/ @ phone': { p: { color: ['red', 'white'] }, h1: {}, 'div.art': { size: ['440x231'] }, 'div.card-img': { size: ['300x300', '300x420'] } } };
+  const b = { '/ @ phone': { p: { color: ['white', 'blue'] }, nav: {}, 'div.art': { size: ['440x276'] }, 'div.card-img': { size: ['300x500'] } } };
+  const d = diff(a, b);
+  assert.deepEqual(d.map((c) => c.kind + ':' + (c.prop ?? c.el)).sort(), ['changed:color', 'changed:size', 'new:nav']);
+  assert.equal(d.find((c) => c.prop === 'color').to, 'blue');
 });

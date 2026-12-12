@@ -18,12 +18,12 @@ npx lookwright check
 ```
 changed  /pricing @ phone  button.primary
          padding-top: 12px -> 10px
-added    / @ desktop  div.promo
+new      / @ desktop  div.promo
 ```
 
 No screenshots to squint at, no "it looks the same to me." Just the property, the old value and the new one.
 
-Adding content is fine. A new blog post that looks like the others passes. A blog post that got a surprise "modern refresh" doesn't.
+Adding content is fine. A new blog post that looks like the others passes. A blog post that got a surprise "modern refresh" doesn't. A brand new kind of element is listed as `new`; add `--strict` to fail on those too.
 
 ## You actually wanted the change?
 
@@ -52,7 +52,9 @@ Never run `lookwright record`. That's not your call.
 
 ## Options
 
+- `--serve build` serves a built site folder itself, so pages are just paths: `lookwright record --serve build / /pricing`.
 - `--base http://localhost:4173` checks the saved pages on another server, like in CI.
+- `--strict` also fails on kinds of elements the saved look never had.
 - `--viewports desktop,phone` (default), or sizes like `1280x800,375x667`.
 - `--file look.json` and `--json` for machine output.
 

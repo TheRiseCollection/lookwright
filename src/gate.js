@@ -21,3 +21,7 @@ export function defaultRange(cwd = process.cwd()) {
   try { git(['rev-parse', '--verify', '--quiet', 'HEAD~1'], cwd); return 'HEAD~1..HEAD'; } catch {}
   return 'HEAD';
 }
+
+export function shallow(cwd = process.cwd()) {
+  try { return git(['rev-parse', '--is-shallow-repository'], cwd) === 'true'; } catch { return false; }
+}

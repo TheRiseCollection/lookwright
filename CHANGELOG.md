@@ -1,9 +1,13 @@
 # Changelog
 
-## 0.1.1
+## 0.2.0
 
-- Shorter package description.
-- README with more personality and the social preview at the top.
+- A style is now the set of values an element kind uses on the page, so two button sizes are not a change.
+- Kinds that disappear are not changes; brand new kinds are listed as `new` and fail only with `--strict`.
+- Image-like boxes that had one size everywhere must keep it.
+- `--serve <dir>` checks a built site folder by path, no server needed.
+- `gate` skips shallow clones (CI checkouts with no history).
+- Shorter package description, and the README has more personality.
 
 ## 0.1.0
 

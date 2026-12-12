@@ -3,8 +3,8 @@ import { parseArgs } from 'node:util';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { chromium } from 'playwright';
-import { snapshot, diff, format, launch, VIEWPORTS } from './look.js';
-import { unapproved, defaultRange } from './gate.js';
+import { snapshot, diff, format, failing, launch, serve, VIEWPORTS } from './look.js';
+import { unapproved, defaultRange, shallow } from './gate.js';
 
 const require = createRequire(import.meta.url);
 const pkg = require('../package.json');
@@ -19,7 +19,9 @@ const HELP = `lookwright ${pkg.version}: your site's look, locked until a person
 
 Options
   --file <path>          baseline file (default look.json)
+  --serve <dir>          serve a built site folder and check pages by path (record --serve build / /about)
   --base <origin>        swap the saved pages' origin, e.g. --base http://localhost:4173
+  --strict               also fail on element kinds the saved look never had
   --viewports <list>     desktop,phone (default) or sizes like 1280x800,375x667
   --range <git range>    for gate (default origin/main..HEAD)
   --expect <text>        for prove: fail unless the page shows this text
@@ -31,6 +33,8 @@ const { values: opt, positionals } = parseArgs({
   options: {
     file: { type: 'string', default: 'look.json' },
     base: { type: 'string' },
+    serve: { type: 'string' },
+    strict: { type: 'boolean', default: false },
     viewports: { type: 'string' },
     range: { type: 'string' },
     expect: { type: 'string' },
@@ -51,6 +55,16 @@ function viewports(list) {
   }));
 }
 
+// With --serve, pages are paths on a local server for that folder; the server runs for the whole command.
+let server;
+async function resolvePages(pages) {
+  if (opt.serve) {
+    server ??= await serve(opt.serve);
+    return pages.map((p) => new URL(p, server.url).href);
+  }
+  return rebase(pages);
+}
+
 function rebase(urls) {
   if (!opt.base) return urls;
   return urls.map((u) => { const x = new URL(u); return new URL(x.pathname + x.search, opt.base).href; });
@@ -64,9 +78,9 @@ function readBaseline() {
 async function record() {
   const old = existsSync(opt.file) ? JSON.parse(readFileSync(opt.file, 'utf8')) : null;
   const pages = args.length ? args : old?.pages;
-  if (!pages?.length) throw new Error('give the pages to record: lookwright record http://localhost:3000/ http://localhost:3000/about');
+  if (!pages?.length) throw new Error('give the pages to record: lookwright record http://localhost:3000/ http://localhost:3000/about (or --serve build / /about)');
   const vp = opt.viewports ? viewports(opt.viewports) : old?.viewports ?? VIEWPORTS;
-  const look = await snapshot(rebase(pages), vp);
+  const look = await snapshot(await resolvePages(pages), vp);
   writeFileSync(opt.file, JSON.stringify({ lookwright: 1, pages, viewports: vp, look }, null, 2) + '\n');
   const kinds = Object.values(look).reduce((n, p) => n + Object.keys(p).length, 0);
   console.log(`saved ${opt.file}: ${Object.keys(look).length} page views, ${kinds} element styles`);
@@ -77,21 +91,25 @@ async function record() {
 async function check() {
   const base = readBaseline();
   const pages = args.length ? args : base.pages;
-  const look = await snapshot(rebase(pages), opt.viewports ? viewports(opt.viewports) : base.viewports);
+  const look = await snapshot(await resolvePages(pages), opt.viewports ? viewports(opt.viewports) : base.viewports);
   const keep = new Set(Object.keys(look));
   const before = Object.fromEntries(Object.entries(base.look).filter(([k]) => !args.length || keep.has(k)));
   const changes = diff(before, look);
-  if (opt.json) console.log(JSON.stringify({ ok: !changes.length, changes }, null, 2));
-  else if (!changes.length) console.log(`look matches ${opt.file} (${keep.size} page views)`);
+  const bad = failing(changes, opt.strict);
+  if (opt.json) console.log(JSON.stringify({ ok: !bad.length, changes }, null, 2));
   else {
-    console.log(format(changes));
-    console.log(`\n${changes.length} change(s) from ${opt.file}.`);
-    console.log('Not asked for? Fix the code. Asked for? Run lookwright record and commit with an Approved-look: line.');
+    if (changes.length) console.log(format(changes));
+    if (!bad.length) console.log(`${changes.length ? '\n' : ''}look matches ${opt.file} (${keep.size} page views)`);
+    else {
+      console.log(`\n${bad.length} change(s) from ${opt.file}.`);
+      console.log('Not asked for? Fix the code. Asked for? Run lookwright record and commit with an Approved-look: line.');
+    }
   }
-  return changes.length ? 1 : 0;
+  return bad.length ? 1 : 0;
 }
 
 function gate() {
+  if (shallow()) { console.log('gate skipped: shallow clone, no history to judge (run it where the full history is)'); return 0; }
   const range = opt.range ?? defaultRange();
   const bad = unapproved(opt.file, range);
   if (opt.json) console.log(JSON.stringify({ ok: !bad.length, range, unapproved: bad }, null, 2));
@@ -159,6 +177,7 @@ else if (opt.help || !commands[cmd]) { console.log(HELP); process.exitCode = cmd
 else {
   try {
     process.exitCode = (await commands[cmd]()) ?? 0;
+    await server?.close();
   } catch (e) {
     console.error(`lookwright: ${e.message}`);
     process.exitCode = 2;
