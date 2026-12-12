@@ -3,14 +3,16 @@
 
 # lookwright
 
-lookwright locks how your site looks. If an AI agent (or anyone) changes a color, a font or the padding, the check fails until a person approves the change.
+You asked your AI agent to fix a typo. It also made the buttons rounder, swapped your font and "tidied up" the spacing. It says it didn't touch the CSS.
+
+lookwright checks. It locks how your site looks, catches every change the agent swears it didn't make, and only lets a person approve it.
 
 ```
 npx lookwright record http://localhost:3000/ http://localhost:3000/pricing
 npx lookwright check
 ```
 
-`record` opens each page in Chromium at desktop and phone size and saves the style of every kind of element to `look.json`. Commit that file. `check` does it again and fails on any difference. You get plain text, not a picture to squint at:
+`record` opens each page in Chromium at desktop and phone size and saves the style of every kind of element to `look.json`. Commit it. `check` does it again and fails on any difference, in plain text an agent can't argue with:
 
 ```
 changed  /pricing @ phone  button.primary
@@ -18,31 +20,32 @@ changed  /pricing @ phone  button.primary
 added    / @ desktop  div.promo
 ```
 
-Adding content is not a change. A new paragraph looks like the old ones, so it passes. A paragraph that looks different does not.
+New content isn't a change. A new paragraph that looks like the others passes. A paragraph that suddenly looks "modern" doesn't.
 
-## When the change was wanted
+## When you actually wanted the change
 
-Run `record` again, and say who asked for it in the commit message:
+Run `record` again and sign off on it in the commit message:
 
 ```
 git commit -am "Bigger buy button" -m 'Approved-look: Joshua, "make the buy button bigger"'
 ```
 
-`lookwright gate` fails when `look.json` changed in a commit without that line. Run `check` and `gate` in CI. To make sure only people can approve, list `look.json` in CODEOWNERS.
+`lookwright gate` fails when `look.json` changed without that line. Run `check` and `gate` in CI. Agents can type too, so list `look.json` in CODEOWNERS and a person has to approve it for real.
 
-## For agents
+## Tell your agent
 
-Put this in your AGENTS.md or CLAUDE.md:
+Paste this into AGENTS.md or CLAUDE.md:
 
 ```
-Run `npx lookwright check` before you finish. If it fails and nobody asked
-for a visual change, fix the code. Never run `lookwright record` yourself.
+Run `npx lookwright check` before you say you're done. If it fails and nobody
+asked for a visual change, you changed something you shouldn't have. Put it back.
+Never run `lookwright record` yourself.
 ```
 
-Two more commands help agents prove their work:
+## "It's deployed," it said
 
-- `lookwright prove <url> --expect "text"` prints JSON proof that a page is live: status, title, headings, console errors. It fails if the text is missing. Paste it instead of "it's deployed".
-- `lookwright doctor` checks Node, Playwright and the browser. If Playwright's own browser build is missing, lookwright uses your installed Chrome instead of failing.
+- `lookwright prove <url> --expect "text"` prints JSON proof that a page is actually live: status, title, headings, console errors. It fails if the text isn't there. Receipts, not vibes.
+- `lookwright doctor` checks Node, Playwright and the browser. If Playwright's browser build is missing (it usually is), lookwright uses your installed Chrome instead of giving up.
 
 ## Options
 
@@ -52,4 +55,4 @@ Two more commands help agents prove their work:
 
 The first run needs a browser: `npx playwright install chromium`.
 
-lookwright is built on [Playwright](https://playwright.dev). It is not a Microsoft project. MIT licensed.
+Built on [Playwright](https://playwright.dev) by THE RISE COLLECTION. Not a Microsoft project. MIT licensed.
