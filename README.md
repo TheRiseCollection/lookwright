@@ -1,18 +1,19 @@
-<img src="assets/icon.svg" width="64" height="64" alt="lookwright icon">
-
+<img src="assets/social-preview.png" alt="lookwright: your AI agent says it didn't touch the CSS. lookwright checks.">
 
 # lookwright
 
-You asked your AI agent to fix a typo. It also made the buttons rounder, swapped your font and "tidied up" the spacing. It says it didn't touch the CSS.
+**Your AI agent is a great coder and a terrible witness.**
 
-lookwright checks. It locks how your site looks, catches every change the agent swears it didn't make, and only lets a person approve it.
+You asked it to fix a typo. It fixed the typo. It also rounded every button, swapped your font for Inter and "tightened up" the spacing. Then it said: *"Done! I only changed the typo."*
+
+lookwright is the receipt.
 
 ```
 npx lookwright record http://localhost:3000/ http://localhost:3000/pricing
 npx lookwright check
 ```
 
-`record` opens each page in Chromium at desktop and phone size and saves the style of every kind of element to `look.json`. Commit it. `check` does it again and fails on any difference, in plain text an agent can't argue with:
+`record` takes a snapshot of how your site looks (every color, font, padding and border, on desktop and phone) and saves it to `look.json`. `check` takes another one and tells on whoever changed something:
 
 ```
 changed  /pricing @ phone  button.primary
@@ -20,39 +21,41 @@ changed  /pricing @ phone  button.primary
 added    / @ desktop  div.promo
 ```
 
-New content isn't a change. A new paragraph that looks like the others passes. A paragraph that suddenly looks "modern" doesn't.
+No screenshots to squint at, no "it looks the same to me." Just the property, the old value and the new one.
 
-## When you actually wanted the change
+Adding content is fine. A new blog post that looks like the others passes. A blog post that got a surprise "modern refresh" doesn't.
 
-Run `record` again and sign off on it in the commit message:
+## You actually wanted the change?
+
+Re-record and sign for it:
 
 ```
 git commit -am "Bigger buy button" -m 'Approved-look: Joshua, "make the buy button bigger"'
 ```
 
-`lookwright gate` fails when `look.json` changed without that line. Run `check` and `gate` in CI. Agents can type too, so list `look.json` in CODEOWNERS and a person has to approve it for real.
+`lookwright gate` fails if `look.json` changed without a signature. Your agent can type too, of course, so put `look.json` in CODEOWNERS and a real person has to approve it.
 
-## Tell your agent
+## House rules for your agent
 
-Paste this into AGENTS.md or CLAUDE.md:
+Paste into AGENTS.md or CLAUDE.md:
 
 ```
-Run `npx lookwright check` before you say you're done. If it fails and nobody
-asked for a visual change, you changed something you shouldn't have. Put it back.
-Never run `lookwright record` yourself.
+Run `npx lookwright check` before you say you're done.
+If it fails and nobody asked for a visual change, put it back.
+Never run `lookwright record`. That's not your call.
 ```
 
-## "It's deployed," it said
+## "It's deployed!" Sure it is.
 
-- `lookwright prove <url> --expect "text"` prints JSON proof that a page is actually live: status, title, headings, console errors. It fails if the text isn't there. Receipts, not vibes.
-- `lookwright doctor` checks Node, Playwright and the browser. If Playwright's browser build is missing (it usually is), lookwright uses your installed Chrome instead of giving up.
+- `lookwright prove <url> --expect "Black Friday"` returns JSON proof the page is live and says what it should: status, title, headings, console errors. No text, no pass.
+- `lookwright doctor` checks Node, Playwright and the browser. Playwright's browser build missing again? lookwright quietly uses your installed Chrome.
 
 ## Options
 
-- `--base http://localhost:4173` checks the saved pages on another server, like CI.
+- `--base http://localhost:4173` checks the saved pages on another server, like in CI.
 - `--viewports desktop,phone` (default), or sizes like `1280x800,375x667`.
-- `--file look.json` sets the baseline path. `--json` gives machine output.
+- `--file look.json` and `--json` for machine output.
 
-The first run needs a browser: `npx playwright install chromium`.
+First run needs a browser: `npx playwright install chromium`.
 
-Built on [Playwright](https://playwright.dev) by THE RISE COLLECTION. Not a Microsoft project. MIT licensed.
+Built on [Playwright](https://playwright.dev) by [THE RISE COLLECTION](https://www.therisecollection.co). Not a Microsoft project. MIT licensed.
