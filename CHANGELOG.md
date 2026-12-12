@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- New banner in the same format as the other RISE packages, loaded from an absolute URL so it shows on the npm page too.
+
 ## 0.2.0
 
 - A style is now the set of values an element kind uses on the page, so two button sizes are not a change.
