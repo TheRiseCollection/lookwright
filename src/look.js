@@ -42,7 +42,8 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
 
 // Serves a built site folder: /a -> a, a.html or a/index.html. Anything else -> 200.html, or index.html in a folder with
 // no other page (a single-page app). In a folder with more pages it is a 404, so a deleted page cannot pass as the home page.
-export function serve(dir) {
+// spa: always index.html, for a single-page app that has other .html files beside it.
+export function serve(dir, spa = false) {
   const root = resolve(dir);
   const pick = (p) => {
     for (const f of [p, p + '.html', join(p, 'index.html')]) {
@@ -51,12 +52,12 @@ export function serve(dir) {
     return null;
   };
   const more = readdirSync(root, { recursive: true }).some((f) => /\.html$/.test(f) && !['index.html', '404.html'].includes(f));
-  const other = existsSync(join(root, '200.html')) ? '200.html' : more ? null : 'index.html';
+  const other = spa ? 'index.html' : existsSync(join(root, '200.html')) ? '200.html' : more ? null : 'index.html';
   const server = createServer((req, res) => {
     let url = new URL(req.url, 'http://x').pathname;
     try { url = decodeURIComponent(url); } catch {}   // a bare % ("/50%off.png") is a name, not a crash
     const file = (url.includes('..') ? null : pick(join(root, url))) ?? (other && pick(join(root, other)));
-    if (!file) { res.writeHead(404); return res.end(); }
+    if (!file) { res.writeHead(404); return res.end('not found'); }   // Chrome calls a 404 with no body a failed load
     res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' });
     res.end(readFileSync(file));
   });

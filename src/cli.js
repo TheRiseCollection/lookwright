@@ -20,6 +20,7 @@ const HELP = `lookwright ${pkg.version}: your site's look, locked until a person
 Options
   --file <path>          baseline file (default look.json)
   --serve <dir>          serve a built site folder and check pages by path (record --serve build / /about)
+  --spa                  with --serve: index.html answers every address that has no file (a single-page app)
   --base <origin>        swap the saved pages' origin, e.g. --base http://localhost:4173
   --strict               also fail on element kinds the saved look never had
   --viewports <list>     desktop,phone (default) or sizes like 1280x800,375x667
@@ -34,6 +35,7 @@ const { values: opt, positionals } = parseArgs({
     file: { type: 'string', default: 'look.json' },
     base: { type: 'string' },
     serve: { type: 'string' },
+    spa: { type: 'boolean', default: false },
     strict: { type: 'boolean', default: false },
     viewports: { type: 'string' },
     range: { type: 'string' },
@@ -59,7 +61,7 @@ function viewports(list) {
 let server;
 async function resolvePages(pages) {
   if (opt.serve) {
-    server ??= await serve(opt.serve);
+    server ??= await serve(opt.serve, opt.spa);
     return pages.map((p) => new URL(p, server.url).href);
   }
   return rebase(pages);
@@ -179,9 +181,11 @@ else if (opt.help || !commands[cmd]) { console.log(HELP); process.exitCode = cmd
 else {
   try {
     process.exitCode = (await commands[cmd]()) ?? 0;
-    await server?.close();
   } catch (e) {
-    console.error(`lookwright: ${e.message}`);
+    const hint = opt.serve && !opt.spa && / answered 404$/.test(e.message) ? `: ${opt.serve} has no such page. For a single-page app, add --spa` : '';
+    console.error(`lookwright: ${e.message}${hint}`);
     process.exitCode = 2;
+  } finally {
+    await server?.close();   // after an error too: an open server keeps the command running for good
   }
 }

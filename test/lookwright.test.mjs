@@ -158,6 +158,14 @@ test('--serve: a deleted page is a 404, a single-page app gets its page, a bare 
   assert.deepEqual(await ask('/pricing'), [200, 'pricing']);
   assert.equal((await ask('/about'))[0], 404);
   assert.equal((await ask('/50%off.png'))[0], 404);
+  const spa = await serve(build, true);
+  assert.equal(await (await fetch(spa.url + '/about')).text(), 'home');
+  assert.equal(await (await fetch(spa.url + '/pricing')).text(), 'pricing');
+  await spa.close();
+  const r = await run('record', '--serve', build, '--file', 'spa.json', '/about');
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /answered 404: .* has no such page\. For a single-page app, add --spa/);
+  assert.equal((await run('record', '--serve', build, '--spa', '--file', 'spa.json', '/about')).status, 0);
 });
 
 test('gate: a shallow clone is exit 2, and main itself checks its last commit', () => {
