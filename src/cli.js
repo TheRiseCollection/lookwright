@@ -12,7 +12,7 @@ const pkg = require('../package.json');
 const HELP = `lookwright ${pkg.version}: your site's look, locked until a person says it can change.
 
   lookwright record <url...>   save how the pages look (look.json)
-  lookwright check [url...]    fail if anything looks different
+  lookwright check [url...]    fail if anything looks different, or a button, field or whole page is gone
   lookwright gate              fail if look.json changed without an Approved-look: line
   lookwright prove <url>       print proof a page is live (JSON)
   lookwright doctor            check Node, Playwright and the browser
@@ -91,9 +91,11 @@ async function record() {
 async function check() {
   const base = readBaseline();
   const pages = args.length ? args : base.pages;
-  const look = await snapshot(await resolvePages(pages), opt.viewports ? viewports(opt.viewports) : base.viewports);
+  const vp = opt.viewports ? viewports(opt.viewports) : base.viewports;
+  const look = await snapshot(await resolvePages(pages), vp);
   const keep = new Set(Object.keys(look));
-  const before = Object.fromEntries(Object.entries(base.look).filter(([k]) => !args.length || keep.has(k)));
+  // Everything saved must be measured, unless the command names the pages or sizes itself.
+  const before = Object.fromEntries(Object.entries(base.look).filter(([k]) => keep.has(k) || (!args.length && k.slice(k.lastIndexOf(' @ ') + 3) in vp)));
   const changes = diff(before, look);
   const bad = failing(changes, opt.strict);
   if (opt.json) console.log(JSON.stringify({ ok: !bad.length, changes }, null, 2));
@@ -109,7 +111,7 @@ async function check() {
 }
 
 function gate() {
-  if (shallow()) { console.log('gate skipped: shallow clone, no history to judge (run it where the full history is)'); return 0; }
+  if (shallow()) throw new Error('gate cannot judge a shallow clone: fetch the full history first (actions/checkout: fetch-depth: 0)');
   const range = opt.range ?? defaultRange();
   const bad = unapproved(opt.file, range);
   if (opt.json) console.log(JSON.stringify({ ok: !bad.length, range, unapproved: bad }, null, 2));

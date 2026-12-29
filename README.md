@@ -23,7 +23,7 @@ new      / @ desktop  div.promo
 
 No screenshots to squint at, no "it looks the same to me." Just the property, the old value and the new one.
 
-Adding content is fine. A new blog post that looks like the others passes. A blog post that got a surprise "modern refresh" doesn't. A brand new kind of element is listed as `new`; add `--strict` to fail on those too.
+Adding content is fine. A new blog post that looks like the others passes. A blog post that got a surprise "modern refresh" doesn't. A brand new kind of element is listed as `new`; add `--strict` to fail on those too. Things that vanish count as well: a buy button that is gone, a page that came up blank or a page nobody recorded all fail.
 
 ## You actually wanted the change?
 
@@ -33,7 +33,7 @@ Re-record and sign for it:
 git commit -am "Bigger buy button" -m 'Approved-look: Joshua, "make the buy button bigger"'
 ```
 
-`lookwright gate` fails if `look.json` changed without a signature. Your agent can type too, of course, so put `look.json` in CODEOWNERS and a real person has to approve it.
+`lookwright gate` fails if `look.json` changed without a signature. In CI it needs the full history (`fetch-depth: 0` on `actions/checkout`); on a shallow clone it exits 2. Your agent can type too, of course, so put `look.json` in CODEOWNERS and a real person has to approve it.
 
 ## House rules for your agent
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0
+
+- `check` fails when a page shows less than half of the element kinds it had (a blank page used to pass), when a saved page or size was not measured, and when a page or size is not in `look.json`.
+- `check` fails when a kind of button, field or form is gone. Other kinds that are gone still pass.
+- `gate` exits 2 on a shallow clone. It used to skip and pass, which is what a default CI checkout got. Fetch the full history: `fetch-depth: 0`.
+- `gate` on main itself checks the last commit. It used to check nothing.
+- `--serve` answers 404 for a page that is not in the folder. It used to serve the home page. A single-page app (only an `index.html`, or a `200.html`) still gets its one page for every address.
+- `--serve` no longer crashes on an address with a bare percent sign.
+
 ## 0.2.1
 
 - New banner in the same format as the other RISE packages, loaded from an absolute URL so it shows on the npm page too.
