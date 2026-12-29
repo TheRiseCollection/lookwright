@@ -12,7 +12,7 @@ const pkg = require('../package.json');
 const HELP = `lookwright ${pkg.version}: your site's look, locked until a person says it can change.
 
   lookwright record <url...>   save how the pages look (look.json)
-  lookwright check [url...]    fail if anything looks different
+  lookwright check [url...]    fail if anything looks different, or a button, field or whole page is gone
   lookwright gate              fail if look.json changed without an Approved-look: line
   lookwright prove <url>       print proof a page is live (JSON)
   lookwright doctor            check Node, Playwright and the browser
@@ -20,6 +20,7 @@ const HELP = `lookwright ${pkg.version}: your site's look, locked until a person
 Options
   --file <path>          baseline file (default look.json)
   --serve <dir>          serve a built site folder and check pages by path (record --serve build / /about)
+  --spa                  with --serve: index.html answers every address that has no file (a single-page app)
   --base <origin>        swap the saved pages' origin, e.g. --base http://localhost:4173
   --strict               also fail on element kinds the saved look never had
   --viewports <list>     desktop,phone (default) or sizes like 1280x800,375x667
@@ -34,6 +35,7 @@ const { values: opt, positionals } = parseArgs({
     file: { type: 'string', default: 'look.json' },
     base: { type: 'string' },
     serve: { type: 'string' },
+    spa: { type: 'boolean', default: false },
     strict: { type: 'boolean', default: false },
     viewports: { type: 'string' },
     range: { type: 'string' },
@@ -59,7 +61,7 @@ function viewports(list) {
 let server;
 async function resolvePages(pages) {
   if (opt.serve) {
-    server ??= await serve(opt.serve);
+    server ??= await serve(opt.serve, opt.spa);
     return pages.map((p) => new URL(p, server.url).href);
   }
   return rebase(pages);
@@ -91,9 +93,11 @@ async function record() {
 async function check() {
   const base = readBaseline();
   const pages = args.length ? args : base.pages;
-  const look = await snapshot(await resolvePages(pages), opt.viewports ? viewports(opt.viewports) : base.viewports);
+  const vp = opt.viewports ? viewports(opt.viewports) : base.viewports;
+  const look = await snapshot(await resolvePages(pages), vp);
   const keep = new Set(Object.keys(look));
-  const before = Object.fromEntries(Object.entries(base.look).filter(([k]) => !args.length || keep.has(k)));
+  // Everything saved must be measured, unless the command names the pages or sizes itself.
+  const before = Object.fromEntries(Object.entries(base.look).filter(([k]) => keep.has(k) || (!args.length && k.slice(k.lastIndexOf(' @ ') + 3) in vp)));
   const changes = diff(before, look);
   const bad = failing(changes, opt.strict);
   if (opt.json) console.log(JSON.stringify({ ok: !bad.length, changes }, null, 2));
@@ -109,7 +113,7 @@ async function check() {
 }
 
 function gate() {
-  if (shallow()) { console.log('gate skipped: shallow clone, no history to judge (run it where the full history is)'); return 0; }
+  if (shallow()) throw new Error('gate cannot judge a shallow clone: fetch the full history first (actions/checkout: fetch-depth: 0)');
   const range = opt.range ?? defaultRange();
   const bad = unapproved(opt.file, range);
   if (opt.json) console.log(JSON.stringify({ ok: !bad.length, range, unapproved: bad }, null, 2));
@@ -177,9 +181,11 @@ else if (opt.help || !commands[cmd]) { console.log(HELP); process.exitCode = cmd
 else {
   try {
     process.exitCode = (await commands[cmd]()) ?? 0;
-    await server?.close();
   } catch (e) {
-    console.error(`lookwright: ${e.message}`);
+    const hint = opt.serve && !opt.spa && / answered 404$/.test(e.message) ? `: ${opt.serve} has no such page. For a single-page app, add --spa` : '';
+    console.error(`lookwright: ${e.message}${hint}`);
     process.exitCode = 2;
+  } finally {
+    await server?.close();   // after an error too: an open server keeps the command running for good
   }
 }

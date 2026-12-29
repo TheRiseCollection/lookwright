@@ -13,10 +13,10 @@ export function unapproved(file, range, cwd = process.cwd()) {
     .map(([sha, subject]) => ({ sha: sha.slice(0, 7), subject }));
 }
 
-// origin/main..HEAD when there is an origin/main, else just the last commit.
+// origin/main..HEAD when that holds a commit, else (on main itself, or with no origin) just the last commit.
 export function defaultRange(cwd = process.cwd()) {
   for (const ref of ['origin/main', 'origin/master']) {
-    try { git(['rev-parse', '--verify', '--quiet', ref], cwd); return `${ref}..HEAD`; } catch {}
+    try { if (git(['rev-list', '--count', `${ref}..HEAD`], cwd) !== '0') return `${ref}..HEAD`; } catch {}
   }
   try { git(['rev-parse', '--verify', '--quiet', 'HEAD~1'], cwd); return 'HEAD~1..HEAD'; } catch {}
   return 'HEAD';

@@ -1,5 +1,5 @@
 import { chromium } from 'playwright';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join, extname, resolve } from 'node:path';
 
@@ -40,8 +40,10 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif',
   '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.txt': 'text/plain', '.xml': 'application/xml' };
 
-// Serves a built site folder: /a -> a, a.html or a/index.html, anything else -> index.html (single-page apps).
-export function serve(dir) {
+// Serves a built site folder: /a -> a, a.html or a/index.html. Anything else -> 200.html, or index.html in a folder with
+// no other page (a single-page app). In a folder with more pages it is a 404, so a deleted page cannot pass as the home page.
+// spa: always index.html, for a single-page app that has other .html files beside it.
+export function serve(dir, spa = false) {
   const root = resolve(dir);
   const pick = (p) => {
     for (const f of [p, p + '.html', join(p, 'index.html')]) {
@@ -49,10 +51,13 @@ export function serve(dir) {
     }
     return null;
   };
+  const more = readdirSync(root, { recursive: true }).some((f) => /\.html$/.test(f) && !['index.html', '404.html'].includes(f));
+  const other = spa ? 'index.html' : existsSync(join(root, '200.html')) ? '200.html' : more ? null : 'index.html';
   const server = createServer((req, res) => {
-    const url = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-    const file = (url.includes('..') ? null : pick(join(root, url))) ?? pick(join(root, 'index.html'));
-    if (!file) { res.writeHead(404); return res.end(); }
+    let url = new URL(req.url, 'http://x').pathname;
+    try { url = decodeURIComponent(url); } catch {}   // a bare % ("/50%off.png") is a name, not a crash
+    const file = (url.includes('..') ? null : pick(join(root, url))) ?? (other && pick(join(root, other)));
+    if (!file) { res.writeHead(404); return res.end('not found'); }   // Chrome calls a 404 with no body a failed load
     res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' });
     res.end(readFileSync(file));
   });
@@ -116,13 +121,18 @@ export async function snapshot(urls, viewports = VIEWPORTS) {
 
 // Plain changes: what an agent (or a person) needs to fix.
 // A value a kind never had is a change. A box that had one size everywhere must keep it.
-// Kinds that are new are reported as "new" (a failure only with strict); kinds that are gone are not
-// changes, because a page can simply not show that kind of thing today.
+// Kinds that are new are reported as "new" (a failure only with strict). A kind that is gone is not a change, because a
+// page can simply not show that kind of card today, unless it is a control, or most of the page went with it.
+const CONTROL = /^(button|input|select|textarea|form)(\.|$)/;
 export function diff(before, after) {
   const out = [];
+  for (const page of Object.keys(before)) if (!after[page]) out.push({ kind: 'missing', page });
   for (const page of Object.keys(after)) {
     const a = before[page], b = after[page];
-    if (!a) { out.push({ kind: 'new page', page }); continue; }
+    if (!a) { out.push({ kind: 'unknown', page }); continue; }
+    const gone = Object.keys(a).filter((el) => !(el in b)), had = Object.keys(a).length;
+    if (gone.length * 2 > had) out.push({ kind: 'emptied', page, left: had - gone.length, had });
+    else for (const el of gone) if (CONTROL.test(el)) out.push({ kind: 'gone', page, el });
     for (const [el, now] of Object.entries(b)) {
       const was = a[el];
       if (!was) { out.push({ kind: 'new', page, el }); continue; }
@@ -138,11 +148,14 @@ export function diff(before, after) {
   return out;
 }
 
-export const failing = (changes, strict) => changes.filter((c) => strict || c.kind === 'changed');
+export const failing = (changes, strict) => changes.filter((c) => strict || c.kind !== 'new');
 
 export function format(changes) {
   return changes.map((c) => {
     const head = `${c.kind.padEnd(8)} ${c.page}  ${c.el ?? ''}`.trimEnd();
+    if (c.kind === 'unknown') return `${head}  is not in the saved look; record it`;
+    if (c.kind === 'missing') return `${head}  was not measured`;
+    if (c.kind === 'emptied') return `${head}  shows ${c.left} of the ${c.had} element kinds it had`;
     return c.kind === 'changed' ? `${head}\n         ${c.prop}: ${c.from} -> ${c.to}` : head;
   }).join('\n');
 }

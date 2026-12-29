@@ -6,13 +6,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { diff } from '../src/look.js';
+import { diff, failing, serve } from '../src/look.js';
+import { defaultRange } from '../src/gate.js';
 
 const CLI = fileURLToPath(new URL('../src/cli.js', import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), 'lookwright-'));
-const site = { css: 'button.primary{padding:12px 20px;background:#17132b;color:#fff;border-radius:6px}', extra: '' };
+const site = { hide: '', css: 'button.primary{padding:12px 20px;background:#17132b;color:#fff;border-radius:6px}', extra: '' };
 const html = () => `<!doctype html><html><head><title>Fixture</title><style>body{font-family:sans-serif;margin:0}${site.css}</style></head>
-<body><h1>Hello</h1><p>Some text.</p>${site.extra}<button class="primary">Buy</button></body></html>`;
+<body><h1>Hello</h1><p>Some text.</p>${site.extra}<button class="primary">Buy</button></body></html>`.replace(site.hide, '');
 
 let server, url;
 before(async () => {
@@ -122,6 +123,65 @@ test('gate fails a baseline change without Approved-look: and passes one with it
   const r = spawnSync(process.execPath, [CLI, 'gate', '--range', 'HEAD~2..HEAD'], { cwd: repo, encoding: 'utf8' });
   assert.equal(r.status, 1);
   assert.match(r.stdout, /sneaky/);
+});
+
+test('what is gone fails: a button, a blank page, a missing page, a page nobody recorded', async () => {
+  const was = { p: {}, h1: {}, 'a.card': {}, 'button.buy': {} };
+  const kinds = (now) => failing(diff({ '/ @ phone': was }, now)).map((c) => c.kind);
+  const without = (...els) => ({ '/ @ phone': Object.fromEntries(Object.entries(was).filter(([k]) => !els.includes(k))) });
+  assert.deepEqual(kinds(without()), []);
+  assert.deepEqual(kinds(without('a.card')), []);          // no such card today
+  assert.deepEqual(kinds(without('button.buy')), ['gone']);
+  assert.deepEqual(kinds(without('p', 'h1', 'a.card', 'button.buy')), ['emptied']);
+  assert.deepEqual(kinds({}), ['missing']);
+  assert.deepEqual(kinds({ ...without(), '/x @ phone': was }), ['unknown']);
+
+  const button = '<button class="primary">Buy</button>';
+  site.hide = button;
+  const c = await run('check');
+  site.hide = '';
+  assert.equal(c.status, 1);
+  assert.match(c.stdout, /gone\s+\/ @ desktop\s+button\.primary/);
+  const other = await run('check', url + 'other');
+  assert.equal(other.status, 1);
+  assert.match(other.stdout, /unknown\s+\/other @ phone\s+is not in the saved look/);
+  assert.equal((await run('check', '--viewports', 'phone')).status, 0);   // asked for one size only
+});
+
+test('--serve: a deleted page is a 404, a single-page app gets its page, a bare % does not crash', async () => {
+  const build = mkdtempSync(join(tmpdir(), 'lookwright-404-'));
+  writeFileSync(join(build, 'index.html'), 'home');
+  const ask = async (path) => { const s = await serve(build); const r = await fetch(s.url + path); const out = [r.status, await r.text()]; await s.close(); return out; };
+  assert.deepEqual(await ask('/about'), [200, 'home']);
+  assert.deepEqual(await ask('/50%off.png'), [200, 'home']);
+  writeFileSync(join(build, 'pricing.html'), 'pricing');
+  assert.deepEqual(await ask('/pricing'), [200, 'pricing']);
+  assert.equal((await ask('/about'))[0], 404);
+  assert.equal((await ask('/50%off.png'))[0], 404);
+  const spa = await serve(build, true);
+  assert.equal(await (await fetch(spa.url + '/about')).text(), 'home');
+  assert.equal(await (await fetch(spa.url + '/pricing')).text(), 'pricing');
+  await spa.close();
+  const r = await run('record', '--serve', build, '--file', 'spa.json', '/about');
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /answered 404: .* has no such page\. For a single-page app, add --spa/);
+  assert.equal((await run('record', '--serve', build, '--spa', '--file', 'spa.json', '/about')).status, 0);
+});
+
+test('gate: a shallow clone is exit 2, and main itself checks its last commit', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'lookwright-main-')), clone = join(repo, 'clone');
+  const git = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, stdio: 'pipe' });
+  git(repo, 'init', '-q', '-b', 'main');
+  for (const [body, msg] of [['{}', 'start'], ['{"a":1}', 'sneaky']]) { writeFileSync(join(repo, 'look.json'), body); git(repo, 'add', 'look.json'); git(repo, 'commit', '-qm', msg); }
+  const gate = () => spawnSync(process.execPath, [CLI, 'gate'], { cwd: clone, encoding: 'utf8' });
+  git(repo, 'clone', '-q', `file://${repo}`, clone);
+  assert.equal(defaultRange(clone), 'HEAD~1..HEAD');
+  assert.equal(gate().status, 1);
+  execFileSync('rm', ['-rf', clone]);
+  git(repo, 'clone', '-q', '--depth', '1', `file://${repo}`, clone);
+  const r = gate();
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /fetch-depth: 0/);
 });
 
 test('diff: new values fail, gone kinds and value sets do not', () => {
